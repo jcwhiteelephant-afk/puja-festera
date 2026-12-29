@@ -29,7 +29,7 @@
     else if (suceso === 'arriba' && paso === 'arrancando') noArranca();
   }
   addEventListener('deviceorientation', (e) => alGirar(giro.medir(e.beta, e.gamma, performance.now())));
-  setInterval(() => alGirar(giro.latido(performance.now())), 100);
+  setInterval(() => { alGirar(giro.latido(performance.now())); mirarCarga(); }, 100);
 
   async function dejarPantallaEncendida() {
     if (!navigator.wakeLock || luz) return;
@@ -39,8 +39,9 @@
     } catch { /* sin batería o sin permiso: se apaga como siempre */ }
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { if (paso !== 'inicio') dejarPantallaEncendida(); return; }
+    if (!document.hidden) { if (paso !== 'inicio') dejarPantallaEncendida(); if (paso === 'cargandoSonido') prepararSonido(); return; }
     cerrarCamara();
+    clearTimeout(plazo); // fuera de la página no cuenta: al volver empieza otra vez
     if (paso === 'buscar') verBuscar();
     if (['esperandoGiro', 'cuenta', 'arrancando', 'sonando'].includes(paso)) terminar('Se ha parado porque has salido de la página.');
   });
@@ -63,11 +64,11 @@
     player = new YT.Player('hueco', {
       width: '100%', height: '100%', videoId: NEUTRO, playerVars: { playsinline: 1, rel: 0, controls: 1, fs: 0 },
       events: {
-        onReady: () => { listo = true; taparNombre(); if (paso === 'cargandoSonido') prepararSonido(); },
+        onReady: () => { listo = true; taparNombre(); if (paso === 'cargandoSonido' || paso === 'sinYoutube') prepararSonido(); },
         onStateChange: ({ data }) => alCambiar(data),
         onError: () => {
           if (paso === 'arrancando' || paso === 'sonando') { pitar(2); noArranca('Este vídeo no se puede poner. Prueba otra vez o usa otra carta.'); }
-          else if (paso === 'prepararSonido' || paso === 'cargandoSonido') sinYoutube();
+          else if ((paso === 'prepararSonido' || paso === 'cargandoSonido') && esNeutro()) sinYoutube(); // puede llegar tarde el error de la canción anterior
         },
       },
     });
@@ -96,15 +97,16 @@
   };
   function sinYoutube() {
     clearTimeout(plazo);
-    mostrar('sinYoutube', 'No se puede cargar YouTube. Mira si hay internet y recarga la página.', 'recargar');
+    mostrar('sinYoutube', 'No se puede cargar YouTube. Mira si hay internet y recarga la página.', 'recargar', ...(ronda ? ['fallo'] : []));
   }
   $('recarga').onclick = () => location.reload();
+  const esNeutro = () => (player.getVideoUrl() || '').includes(NEUTRO);
   // El vídeo no se enseña hasta que es el neutro: antes tendría la última canción, con su título.
   function prepararSonido() {
     clearTimeout(preparandoSonido);
     clearTimeout(plazo);
     preparandoSonido = 0;
-    if (listo && player.getVideoUrl().includes(NEUTRO)) {
+    if (listo && esNeutro()) {
       mostrar('prepararSonido', 'Toca el vídeo y espera a que suene. No es una canción del juego.');
       return;
     }
@@ -112,9 +114,11 @@
     plazo = setTimeout(sinYoutube, SIN_YOUTUBE_MS);
     if (listo) player.cueVideoById(NEUTRO);
   }
+  function mirarCarga() {
+    if ((paso === 'cargandoSonido' || paso === 'sinYoutube') && listo && !document.hidden && player.getPlayerState() === YT.PlayerState.CUED && esNeutro()) prepararSonido();
+  }
   function alCambiar(estado) {
-    if (paso === 'cargandoSonido' && estado === YT.PlayerState.CUED && player.getVideoUrl().includes(NEUTRO)) prepararSonido();
-    else if (estado === YT.PlayerState.PLAYING) {
+    if (estado === YT.PlayerState.PLAYING) {
       if (paso === 'prepararSonido') {
         preparandoSonido = preparandoSonido || setTimeout(() => {
           player.pauseVideo();
@@ -263,7 +267,7 @@
         $('aviso').textContent = `Aún no suena. Si es un anuncio, espera; si no, ${giro.hay ? 'dale la vuelta' : 'cancela'}.`;
       }
       // Suena por donde no toca: mejor pararla que dejarla sin corte. Al empezar puede dar un instante la posición anterior.
-      if (paso === 'arrancando' && suya && van >= 3) {
+      if (paso === 'arrancando' && suya && (van >= 3 || van < -1) && van + ronda.cancion.inicio > 0.02) {
         raroDesde = raroDesde || performance.now();
         if (performance.now() - raroDesde > RARO_MS) { pitar(2); noArranca(); }
       } else raroDesde = 0;
