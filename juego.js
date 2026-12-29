@@ -1,0 +1,280 @@
+// El móvil de la mesa: lee la carta, espera a estar boca abajo, pone la música y la corta. El título solo sale entre los tres de la ayuda.
+(function () {
+  'use strict';
+
+  const { SEGUNDOS, leerCodigo, leerNumero, elegirOpciones, crearGiro } = Logica;
+  const NEUTRO = 'M7lc1UVf-VE'; // vídeo de muestra de YouTube, no es una canción del juego
+  const SIN_ARRANCAR_MS = 5000, SIN_YOUTUBE_MS = 15000, RARO_MS = 1500, CUENTA_S = 5, LADO_FOTO = 480;
+  const $ = (id) => document.getElementById(id);
+  const SECCIONES = ['inicio', 'buscar', 'carta', 'fallo', 'recargar', 'cancelar'];
+
+  let paso = 'inicio';
+  let ronda = null; // { numero, cancion, segundos }: dura mientras no se cambie de carta
+  const ayudas = {}; // número: sus tres títulos. Otros distintos delatarían el bueno, aunque se abra otra carta en medio
+  let player = null, listo = false, preparandoSonido = 0, plazo = 0, ordenado = 0, avisado = false, raroDesde = 0, vigia = 0, cuentas = 0;
+  let audio = null, luz = null, camara = null, turnoCamara = 0;
+  const giro = crearGiro();
+
+  function mostrar(nuevo, texto, ...secciones) {
+    paso = nuevo;
+    if (texto) $('aviso').textContent = texto;
+    for (const s of SECCIONES) $(s).hidden = !secciones.includes(s);
+    $('marco').classList.toggle('fuera', !['prepararSonido', 'arrancando', 'sonando'].includes(paso));
+  }
+
+  // ---- Giro
+  function alGirar(suceso) {
+    if (suceso === 'abajo' && paso === 'esperandoGiro') arrancar();
+    else if (suceso === 'arriba' && paso === 'sonando') terminar('Se ha parado porque le has dado la vuelta.');
+    else if (suceso === 'arriba' && paso === 'arrancando') noArranca();
+  }
+  addEventListener('deviceorientation', (e) => alGirar(giro.medir(e.beta, e.gamma, performance.now())));
+  setInterval(() => alGirar(giro.latido(performance.now())), 100);
+
+  async function dejarPantallaEncendida() {
+    if (!navigator.wakeLock || luz) return;
+    try {
+      luz = await navigator.wakeLock.request('screen');
+      luz.addEventListener('release', () => { luz = null; });
+    } catch { /* sin batería o sin permiso: se apaga como siempre */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { if (paso !== 'inicio') dejarPantallaEncendida(); return; }
+    cerrarCamara();
+    if (paso === 'buscar') verBuscar();
+    if (['esperandoGiro', 'cuenta', 'arrancando', 'sonando'].includes(paso)) terminar('Se ha parado porque has salido de la página.');
+  });
+
+  function pitar(veces) {
+    if (!audio || audio.state !== 'running') return;
+    for (let i = 0; i < veces; i++) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.3;
+      o.frequency.value = veces > 1 ? 300 : 880;
+      g.gain.value = 0.15;
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 0.18);
+    }
+  }
+
+  // ---- Sonido. El iPhone solo deja sonar solo a un reproductor que se haya tocado una vez: por eso hay uno para toda la partida
+  // y se toca con un vídeo que no es del juego.
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('hueco', {
+      width: '100%', height: '100%', videoId: NEUTRO, playerVars: { playsinline: 1, rel: 0, controls: 1, fs: 0 },
+      events: {
+        onReady: () => { listo = true; taparNombre(); if (paso === 'cargandoSonido') prepararSonido(); },
+        onStateChange: ({ data }) => alCambiar(data),
+        onError: () => {
+          if (paso === 'arrancando' || paso === 'sonando') { pitar(2); noArranca('Este vídeo no se puede poner. Prueba otra vez o usa otra carta.'); }
+          else if (paso === 'prepararSonido' || paso === 'cargandoSonido') sinYoutube();
+        },
+      },
+    });
+  };
+  {
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = sinYoutube;
+    document.head.append(s);
+  }
+
+  // YouTube pone el título de la canción como nombre del marco, y lo leería un lector de pantalla.
+  function taparNombre() {
+    const marco = player.getIframe(), NOMBRE = 'Reproductor de YouTube';
+    const tapar = () => { if (marco.title !== NOMBRE) marco.title = NOMBRE; };
+    new MutationObserver(tapar).observe(marco, { attributes: true, attributeFilter: ['title'] });
+    tapar();
+  }
+
+  $('activar').onclick = async () => {
+    $('activar').disabled = true;
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* sin pitidos */ }
+    try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch { /* se jugará con la cuenta atrás */ }
+    dejarPantallaEncendida();
+    prepararSonido();
+  };
+  function sinYoutube() {
+    clearTimeout(plazo);
+    mostrar('sinYoutube', 'No se puede cargar YouTube. Mira si hay internet y recarga la página.', 'recargar');
+  }
+  $('recarga').onclick = () => location.reload();
+  // El vídeo no se enseña hasta que es el neutro: antes tendría la última canción, con su título.
+  function prepararSonido() {
+    clearTimeout(preparandoSonido);
+    clearTimeout(plazo);
+    preparandoSonido = 0;
+    if (listo && player.getVideoUrl().includes(NEUTRO)) {
+      mostrar('prepararSonido', 'Toca el vídeo y espera a que suene. No es una canción del juego.');
+      return;
+    }
+    mostrar('cargandoSonido', 'Cargando YouTube…');
+    plazo = setTimeout(sinYoutube, SIN_YOUTUBE_MS);
+    if (listo) player.cueVideoById(NEUTRO);
+  }
+  function alCambiar(estado) {
+    if (paso === 'cargandoSonido' && estado === YT.PlayerState.CUED && player.getVideoUrl().includes(NEUTRO)) prepararSonido();
+    else if (estado === YT.PlayerState.PLAYING) {
+      if (paso === 'prepararSonido') {
+        preparandoSonido = preparandoSonido || setTimeout(() => {
+          player.pauseVideo();
+          if (ronda) verCarta('Sonido listo.');
+          else verBuscar('Sonido listo. Escanea la primera carta.');
+        }, 1500);
+      } else if (paso !== 'arrancando' && paso !== 'sonando') player.pauseVideo();
+    } else if (paso === 'sonando' && estado === YT.PlayerState.ENDED) terminar('Se ha acabado la canción.');
+    else if (paso === 'sonando' && estado === YT.PlayerState.PAUSED) terminar('Se ha parado la música.');
+  }
+
+  // ---- Buscar la carta
+  function verBuscar(texto) {
+    $('camara').hidden = true;
+    $('escanear').hidden = false;
+    $('numero').value = '';
+    mostrar('buscar', texto || 'Escanea la carta sin darle la vuelta.', 'buscar');
+  }
+  function cerrarCamara() {
+    turnoCamara++;
+    if (camara) camara.getTracks().forEach((t) => t.stop());
+    camara = null;
+    $('camara').srcObject = null;
+  }
+  async function abrirCamara() {
+    cerrarCamara();
+    const mio = turnoCamara;
+    $('escanear').hidden = true;
+    try {
+      const flujo = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } } });
+      if (mio !== turnoCamara) { flujo.getTracks().forEach((t) => t.stop()); return; }
+      camara = flujo;
+      flujo.getVideoTracks()[0].onended = () => { if (mio === turnoCamara) { cerrarCamara(); verBuscar('La cámara se ha parado. Vuelve a escanear.'); } };
+      const v = $('camara');
+      v.srcObject = flujo;
+      v.hidden = false;
+      await v.play();
+      $('aviso').textContent = 'Apunta al dibujo de la carta.';
+      leer(mio);
+    } catch {
+      if (mio !== turnoCamara) return;
+      cerrarCamara();
+      verBuscar('No se puede usar la cámara. Escribe el número de la carta.');
+    }
+  }
+  const lienzo = document.createElement('canvas'), pincel = lienzo.getContext('2d', { willReadFrequently: true });
+  lienzo.width = lienzo.height = LADO_FOTO;
+  function leer(mio) {
+    if (mio !== turnoCamara || paso !== 'buscar') return;
+    const v = $('camara'), lado = Math.min(v.videoWidth, v.videoHeight);
+    if (lado) {
+      pincel.drawImage(v, (v.videoWidth - lado) / 2, (v.videoHeight - lado) / 2, lado, lado, 0, 0, LADO_FOTO, LADO_FOTO);
+      const qr = jsQR(pincel.getImageData(0, 0, LADO_FOTO, LADO_FOTO).data, LADO_FOTO, LADO_FOTO, { inversionAttempts: 'dontInvert' });
+      const numero = qr && leerCodigo(qr.data);
+      if (numero && abrirCarta(numero)) return;
+      if (qr && qr.data && !numero) $('aviso').textContent = 'Ese dibujo no es de una carta del juego.';
+    }
+    setTimeout(leer, 120, mio);
+  }
+  $('escanear').onclick = abrirCamara;
+  $('porNumero').onsubmit = (e) => {
+    e.preventDefault();
+    const numero = leerNumero($('numero').value);
+    if (!numero) $('aviso').textContent = 'Escribe el número que pone en la carta.';
+    else abrirCarta(numero);
+  };
+
+  // ---- La carta
+  function abrirCarta(numero) {
+    const cancion = Object.hasOwn(CANCIONES, numero) && CANCIONES[numero];
+    if (!cancion) { $('aviso').textContent = `La carta ${numero} no está en la lista. Usa otra.`; return false; }
+    cerrarCamara();
+    document.activeElement.blur(); // que se esconda el teclado
+    if (!ronda || ronda.numero !== numero) ronda = { numero, cancion, segundos: 0 };
+    $('cual').textContent = numero;
+    $('tipo').textContent = cancion.tipo;
+    verCarta('Elige los segundos de la puja.');
+    return true;
+  }
+  function verCarta(texto) {
+    [...$('segundos').children].forEach((b) => b.setAttribute('aria-pressed', Number(b.value) === ronda.segundos));
+    $('escuchar').disabled = !ronda.segundos;
+    $('opciones').hidden = true;
+    $('ayuda').textContent = 'Ayuda: ver tres títulos';
+    mostrar('carta', texto, 'carta');
+  }
+  for (const s of SEGUNDOS) {
+    const b = document.createElement('button');
+    b.value = b.textContent = s;
+    b.setAttribute('aria-pressed', false);
+    b.onclick = () => { ronda.segundos = s; $('escuchar').disabled = false; [...$('segundos').children].forEach((x) => x.setAttribute('aria-pressed', x === b)); };
+    $('segundos').append(b);
+  }
+  $('ayuda').onclick = () => {
+    if (!$('opciones').hidden) { verCarta('Elige los segundos de la puja.'); return; }
+    const tres = ayudas[ronda.numero] = ayudas[ronda.numero] || elegirOpciones(ronda.numero, CANCIONES);
+    $('opciones').replaceChildren(...tres.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+    $('opciones').hidden = false;
+    $('ayuda').textContent = 'Esconder los títulos';
+    $('aviso').textContent = tres.length ? 'Uno de estos tres es el bueno.' : 'No hay bastantes canciones para dar ayuda.';
+  };
+  $('siguiente').onclick = () => { verBuscar(); abrirCamara(); };
+
+  // ---- Escuchar
+  function escuchar() {
+    if (audio) audio.resume(); // el iPhone lo deja en pausa tras una llamada o al cambiar de aplicación
+    if (giro.hay) {
+      mostrar('esperandoGiro', 'Pon el móvil boca abajo en la mesa.', 'cancelar');
+      if (giro.abajo) arrancar();
+      return;
+    }
+    // Sin sensor no se sabe cuándo está boca abajo: se da tiempo a ponerlo.
+    const mia = ++cuentas;
+    let n = CUENTA_S;
+    mostrar('cuenta', null, 'cancelar');
+    (function contar() {
+      if (paso !== 'cuenta' || mia !== cuentas) return;
+      if (!n) { arrancar(); return; }
+      $('aviso').textContent = `Ponlo boca abajo: ${n--}`;
+      setTimeout(contar, 1000);
+    })();
+  }
+  $('escuchar').onclick = escuchar;
+  $('otraVez').onclick = escuchar;
+  $('reactivar').onclick = prepararSonido;
+  $('volver').onclick = () => verCarta('Elige los segundos de la puja.');
+  $('parar').onclick = () => { if (paso === 'arrancando' && avisado) noArranca(); else terminar('Cancelado.'); };
+
+  function arrancar() {
+    mostrar('arrancando', 'Suena la música…', 'cancelar');
+    ordenado = performance.now();
+    avisado = false;
+    raroDesde = 0;
+    player.loadVideoById({ videoId: ronda.cancion.youtube, startSeconds: ronda.cancion.inicio });
+    clearInterval(vigia);
+    vigia = setInterval(vigilar, 50);
+  }
+  function vigilar() {
+    const van = (player.getCurrentTime() || 0) - ronda.cancion.inicio;
+    const suya = player.getPlayerState() === YT.PlayerState.PLAYING && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
+    if (paso === 'arrancando') {
+      if (suya && van > 0.02 && van < 3) paso = 'sonando'; // antes puede dar la posición de otra canción o salir un anuncio
+      else if (!avisado && performance.now() - ordenado > SIN_ARRANCAR_MS) {
+        avisado = true;
+        pitar(2);
+        $('aviso').textContent = `Aún no suena. Si es un anuncio, espera; si no, ${giro.hay ? 'dale la vuelta' : 'cancela'}.`;
+      }
+      // Suena por donde no toca: mejor pararla que dejarla sin corte. Al empezar puede dar un instante la posición anterior.
+      if (paso === 'arrancando' && suya && van >= 3) {
+        raroDesde = raroDesde || performance.now();
+        if (performance.now() - raroDesde > RARO_MS) { pitar(2); noArranca(); }
+      } else raroDesde = 0;
+    }
+    if (paso === 'sonando' && van >= ronda.segundos) { terminar('¡Tiempo!'); pitar(1); }
+  }
+  function parar() {
+    clearInterval(vigia);
+    if (listo) player.pauseVideo();
+  }
+  // Se esconde el vídeo antes de que nadie pueda ver el título.
+  function terminar(texto) { parar(); verCarta(texto); }
+  function noArranca(texto = 'La música no ha llegado a sonar.') { parar(); mostrar('fallo', texto, 'fallo'); }
+})();

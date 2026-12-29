@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="El móvil pone la música y la corta. Las cartas y las fichas van en la mesa.">
+<title>La Puja Festera</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+  <h1>La Puja Festera</h1>
+  <p id="aviso" role="status">Este móvil pone la música y la corta. Sube el volumen.</p>
+
+  <section id="inicio">
+    <button id="activar" class="principal">Empezar</button>
+    <p class="menor">Pedirá permiso para saber cuándo le das la vuelta y para usar la cámara con las cartas. No se guarda ni se envía nada. La música la pone YouTube.</p>
+  </section>
+
+  <section id="buscar" hidden>
+    <video id="camara" playsinline muted hidden></video>
+    <button id="escanear" class="principal">Escanear la carta</button>
+    <form id="porNumero">
+      <label for="numero">O escribe su número</label>
+      <div class="fila"><input id="numero" inputmode="numeric" autocomplete="off" maxlength="4"><button>Abrir</button></div>
+    </form>
+  </section>
+
+  <section id="carta" hidden>
+    <p class="ficha"><b id="cual"></b><span id="tipo"></span></p>
+    <fieldset><legend>Segundos</legend><div id="segundos" class="fila"></div></fieldset>
+    <button id="escuchar" class="principal">Escuchar</button>
+    <button id="ayuda">Ayuda: ver tres títulos</button>
+    <ul id="opciones" hidden></ul>
+    <button id="siguiente">Siguiente carta</button>
+  </section>
+
+  <section id="fallo" hidden>
+    <button id="otraVez" class="principal">Probar otra vez</button>
+    <button id="reactivar">Volver a preparar el sonido</button>
+    <button id="volver">Volver a la carta</button>
+  </section>
+
+  <section id="recargar" hidden><button id="recarga" class="principal">Recargar la página</button></section>
+
+  <section id="cancelar" hidden><button id="parar">Cancelar</button></section>
+
+  <div id="marco" class="fuera"><div id="hueco"></div></div>
+</main>
+<script src="lib/jsQR.js"></script>
+<script src="logica.js"></script>
+<script src="canciones.js"></script>
+<script src="juego.js"></script>
+</body>
+</html>
