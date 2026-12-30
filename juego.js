@@ -143,7 +143,6 @@
   function verBuscar(texto) {
     $('camara').hidden = true;
     $('escanear').hidden = false;
-    $('numero').value = '';
     mostrar('buscar', texto || 'Escanea la carta sin darle la vuelta.', 'buscar');
   }
   function cerrarCamara() {
@@ -200,6 +199,7 @@
     const cancion = Object.hasOwn(CANCIONES, numero) && CANCIONES[numero];
     if (!cancion) { $('aviso').textContent = `La carta ${numero} no está en la lista. Usa otra.`; return false; }
     cerrarCamara();
+    $('numero').value = ''; // aquí y no al buscar: si la cámara falla, no se pierde lo que se está escribiendo
     document.activeElement.blur(); // que se esconda el teclado
     if (!ronda || ronda.numero !== numero) ronda = { numero, cancion, segundos: 0, oida: false };
     $('cual').textContent = numero;
