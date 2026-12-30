@@ -8,7 +8,7 @@
 <meta name="description" content="El móvil pone la música y la corta. Las cartas y las fichas van en la mesa.">
 <title>La Puja Festera</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="estilo.css?v=4d491a83b2">
 </head>
 <body>
 <main>
@@ -33,9 +33,33 @@
     <p class="ficha"><b id="cual"></b><span id="tipo"></span></p>
     <fieldset><legend>Segundos</legend><div id="segundos" class="fila"></div></fieldset>
     <button id="escuchar" class="principal">Escuchar</button>
+    <button id="comprobar" class="principal">Comprobar respuesta</button>
     <button id="ayuda">Ayuda: ver tres títulos</button>
     <ul id="opciones" hidden></ul>
+    <button id="nadie">Nadie la sabe</button>
     <button id="siguiente">Siguiente carta</button>
+  </section>
+
+  <section id="responder" hidden>
+    <label for="respuesta">Tu respuesta</label>
+    <input id="respuesta" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="60">
+    <p id="busqueda" class="menor" role="status"></p>
+    <ul id="parecidos"></ul>
+    <div class="fila"><button id="todas">Ver todos los títulos</button><button id="noEsta">No está en la lista</button></div>
+    <button id="dejarRespuesta">Volver sin responder</button>
+    <ul id="enteros"></ul>
+  </section>
+
+  <section id="confirmar" hidden>
+    <p id="pregunta"></p>
+    <button id="confirmo" class="principal"></button>
+    <button id="desisto">Volver</button>
+  </section>
+
+  <section id="resultado" hidden>
+    <p id="veredicto"></p>
+    <div id="solucion"><strong></strong><p></p></div>
+    <button id="seguir" class="principal"></button>
   </section>
 
   <section id="fallo" hidden>
@@ -50,9 +74,9 @@
 
   <div id="marco" class="fuera"><div id="hueco"></div></div>
 </main>
-<script src="lib/jsQR.js"></script>
-<script src="logica.js"></script>
-<script src="canciones.js"></script>
-<script src="juego.js"></script>
+<script src="lib/jsQR.js?v=bc40c8a151"></script>
+<script src="logica.js?v=5a516d94c0"></script>
+<script src="canciones.js?v=e81b5ec0d7"></script>
+<script src="juego.js?v=a70dd1c200"></script>
 </body>
 </html>

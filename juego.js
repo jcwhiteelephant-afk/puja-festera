@@ -1,26 +1,35 @@
-// El móvil de la mesa: lee la carta, espera a estar boca abajo, pone la música y la corta. El título solo sale entre los tres de la ayuda.
+// El móvil de la mesa: lee la carta, espera a estar boca abajo, pone la música, la corta y dice si la respuesta es buena.
+// Hasta que acaba la carta, el título bueno solo sale mezclado: entre los tres de la ayuda o entre los que se parecen a lo escrito.
 (function () {
   'use strict';
 
-  const { SEGUNDOS, leerCodigo, leerNumero, elegirOpciones, crearGiro } = Logica;
+  const { SEGUNDOS, leerCodigo, leerNumero, elegirOpciones, crearGiro, buscarTitulos, esAcierto } = Logica;
   const NEUTRO = 'M7lc1UVf-VE'; // vídeo de muestra de YouTube, no es una canción del juego
-  const SIN_ARRANCAR_MS = 5000, SIN_YOUTUBE_MS = 15000, RARO_MS = 1500, CUENTA_S = 5, LADO_FOTO = 480;
+  const SIN_ARRANCAR_MS = 5000, SIN_YOUTUBE_MS = 15000, RARO_MS = 1500, CUENTA_S = 5, LADO_FOTO = 480, DOBLE_TOQUE_MS = 400;
   const $ = (id) => document.getElementById(id);
-  const SECCIONES = ['inicio', 'buscar', 'carta', 'fallo', 'recargar', 'cancelar'];
+  const SECCIONES = ['inicio', 'buscar', 'carta', 'responder', 'confirmar', 'resultado', 'fallo', 'recargar', 'cancelar'];
 
   let paso = 'inicio';
-  let ronda = null; // { numero, cancion, segundos }: dura mientras no se cambie de carta
+  let ronda = null; // { numero, cancion, segundos, oida }: dura mientras no se cambie de carta
   const ayudas = {}; // número: sus tres títulos. Otros distintos delatarían el bueno, aunque se abra otra carta en medio
   let player = null, listo = false, preparandoSonido = 0, plazo = 0, ordenado = 0, avisado = false, raroDesde = 0, vigia = 0, cuentas = 0;
   let audio = null, luz = null, camara = null, turnoCamara = 0;
   const giro = crearGiro();
 
+  let desdeCuando = 0, protegido = false;
   function mostrar(nuevo, texto, ...secciones) {
+    protegido = nuevo === 'confirmar' || nuevo === 'resultado' || (nuevo === 'carta' && paso === 'resultado');
     paso = nuevo;
+    desdeCuando = performance.now();
     if (texto) $('aviso').textContent = texto;
     for (const s of SECCIONES) $(s).hidden = !secciones.includes(s);
     $('marco').classList.toggle('fuera', !['prepararSonido', 'arrancando', 'sonando'].includes(paso));
   }
+
+  // Un doble toque no puede confirmar una respuesta, saltarse el resultado ni elegir segundos.
+  document.addEventListener('click', (e) => {
+    if (protegido && performance.now() - desdeCuando < DOBLE_TOQUE_MS) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
 
   // ---- Giro
   function alGirar(suceso) {
@@ -192,7 +201,7 @@
     if (!cancion) { $('aviso').textContent = `La carta ${numero} no está en la lista. Usa otra.`; return false; }
     cerrarCamara();
     document.activeElement.blur(); // que se esconda el teclado
-    if (!ronda || ronda.numero !== numero) ronda = { numero, cancion, segundos: 0 };
+    if (!ronda || ronda.numero !== numero) ronda = { numero, cancion, segundos: 0, oida: false };
     $('cual').textContent = numero;
     $('tipo').textContent = cancion.tipo;
     verCarta('Elige los segundos de la puja.');
@@ -202,6 +211,7 @@
     [...$('segundos').children].forEach((b) => b.setAttribute('aria-pressed', Number(b.value) === ronda.segundos));
     $('escuchar').disabled = !ronda.segundos;
     $('opciones').hidden = true;
+    $('comprobar').hidden = $('nadie').hidden = !ronda.oida;
     $('ayuda').textContent = 'Ayuda: ver tres títulos';
     mostrar('carta', texto, 'carta');
   }
@@ -215,12 +225,82 @@
   $('ayuda').onclick = () => {
     if (!$('opciones').hidden) { verCarta('Elige los segundos de la puja.'); return; }
     const tres = ayudas[ronda.numero] = ayudas[ronda.numero] || elegirOpciones(ronda.numero, CANCIONES);
-    $('opciones').replaceChildren(...tres.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+    ponerTitulos($('opciones'), tres, !ronda.oida);
     $('opciones').hidden = false;
     $('ayuda').textContent = 'Esconder los títulos';
-    $('aviso').textContent = tres.length ? 'Uno de estos tres es el bueno.' : 'No hay bastantes canciones para dar ayuda.';
+    $('aviso').textContent = tres.length ? `Uno de estos tres es el bueno.${ronda.oida ? ' Toca uno para responder.' : ''}` : 'No hay bastantes canciones para dar ayuda.';
   };
-  $('siguiente').onclick = () => { verBuscar(); abrirCamara(); };
+  const otraCarta = () => { verBuscar(); abrirCamara(); };
+  $('siguiente').onclick = otraCarta;
+
+  // ---- Responder. No se dice nada de la carta hasta que se confirma, y con «No» no se dice cuál era.
+  function ponerTitulos(lista, titulos, quietos) {
+    lista.replaceChildren(...titulos.map((t) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.textContent = t;
+      b.disabled = Boolean(quietos);
+      b.onclick = () => confirmarRespuesta(t);
+      li.append(b);
+      return li;
+    }));
+  }
+  function verResponder() {
+    $('respuesta').value = '';
+    buscarRespuesta();
+    mostrar('responder', 'Escribe tu respuesta y tócala en la lista.', 'responder');
+    $('respuesta').focus();
+  }
+  function buscarRespuesta() {
+    const titulos = buscarTitulos($('respuesta').value, CANCIONES);
+    $('busqueda').textContent = !titulos ? 'Escribe al menos 3 letras.' : titulos.length ? '' : 'Nada parecido. Prueba con otra palabra o mira todos los títulos.';
+    ponerTitulos($('parecidos'), titulos || []);
+    ponerTitulos($('enteros'), []);
+  }
+  $('respuesta').oninput = buscarRespuesta;
+  $('respuesta').onkeydown = (e) => { if (e.key === 'Enter') $('respuesta').blur(); }; // esconde el teclado para ver la lista
+  $('todas').onclick = () => { $('respuesta').blur(); $('busqueda').textContent = 'Abajo están todos los títulos, por orden alfabético.'; ponerTitulos($('parecidos'), []); ponerTitulos($('enteros'), buscarTitulos('', CANCIONES, true)); };
+  $('comprobar').onclick = verResponder;
+  $('dejarRespuesta').onclick = () => verCarta('Elige los segundos.');
+
+  function confirmar(pregunta, boton, alConfirmar) {
+    document.activeElement.blur();
+    const volver = paso === 'responder' ? () => mostrar('responder', 'Escribe tu respuesta y tócala en la lista.', 'responder') : () => verCarta('Elige los segundos.');
+    $('pregunta').textContent = pregunta;
+    $('confirmo').textContent = boton;
+    $('confirmo').onclick = alConfirmar;
+    $('desisto').onclick = volver;
+    mostrar('confirmar', 'Confírmalo.', 'confirmar');
+  }
+  const confirmarRespuesta = (titulo) => confirmar(`¿Respondes «${titulo}»?`, 'Sí, es mi respuesta', () => comprobar(titulo));
+  $('noEsta').onclick = () => confirmar('¿Tu respuesta no está en la lista? Cuenta como fallo.', 'Sí, cuenta como fallo', () => comprobar(null));
+  $('nadie').onclick = () => confirmar('¿Nadie la sabe? Se verá el título y se acaba la carta.', 'Sí, ver el título', () => acabarCarta('Nadie la sabía', false));
+
+  function comprobar(titulo) {
+    if (esAcierto(titulo, ronda.cancion)) { acabarCarta('Respuesta acertada', true); return; }
+    ronda.segundos = 0; // el siguiente en contestar oye otros
+    verVeredicto('No', false);
+    $('solucion').hidden = true;
+    $('seguir').textContent = 'Seguir con la carta';
+    $('seguir').onclick = () => verCarta('Elige los segundos para seguir.');
+    mostrar('resultado', 'No es esa', 'resultado');
+  }
+  function verVeredicto(texto, si) {
+    $('veredicto').hidden = !texto;
+    $('veredicto').textContent = texto;
+    $('veredicto').classList.toggle('si', si);
+  }
+  function acabarCarta(texto, acertada) {
+    const { titulo, compositor, anio } = ronda.cancion, [nombre, datos] = $('solucion').children;
+    delete ayudas[ronda.numero];
+    ronda = null;
+    verVeredicto(acertada ? 'Sí' : '', acertada);
+    nombre.textContent = titulo;
+    datos.textContent = [compositor, anio].filter(Boolean).join(', ');
+    $('solucion').hidden = false;
+    $('seguir').textContent = 'Siguiente carta';
+    $('seguir').onclick = () => { nombre.textContent = datos.textContent = ''; otraCarta(); };
+    mostrar('resultado', texto, 'resultado');
+  }
 
   // ---- Escuchar
   function escuchar() {
@@ -237,7 +317,7 @@
     (function contar() {
       if (paso !== 'cuenta' || mia !== cuentas) return;
       if (!n) { arrancar(); return; }
-      $('aviso').textContent = `Ponlo boca abajo: ${n--}`;
+      $('aviso').textContent = `Ponlo boca abajo: ${n--}. No lo levantes hasta que se corte.`;
       setTimeout(contar, 1000);
     })();
   }
@@ -260,7 +340,7 @@
     const van = (player.getCurrentTime() || 0) - ronda.cancion.inicio;
     const suya = player.getPlayerState() === YT.PlayerState.PLAYING && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
     if (paso === 'arrancando') {
-      if (suya && van > 0.02 && van < 3) paso = 'sonando'; // antes puede dar la posición de otra canción o salir un anuncio
+      if (suya && van > 0.02 && van < 3) { paso = 'sonando'; ronda.oida = true; } // antes puede dar la posición de otra canción o salir un anuncio
       else if (!avisado && performance.now() - ordenado > SIN_ARRANCAR_MS) {
         avisado = true;
         pitar(2);

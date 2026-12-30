@@ -19,8 +19,13 @@ legend, label { padding: 0; margin-bottom: .4rem; }
 .menor { font-size: 1rem; }
 .ficha { display: flex; align-items: baseline; gap: 1rem; }
 .ficha b { font-size: 3.5rem; line-height: 1; }
-#opciones { margin: 0; padding-left: 1.5rem; font-size: 1.35rem; font-weight: 700; }
-#opciones li + li { margin-top: .4rem; }
+#opciones, #parecidos, #enteros { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+#opciones button, #parecidos button, #enteros button { text-align: left; padding: .5rem 1rem; }
+#opciones button:disabled { opacity: 1; }
+#pregunta { font-size: 1.5rem; font-weight: 700; }
+#veredicto { font-size: 7rem; line-height: 1; font-weight: 700; text-align: center; padding: 1.5rem 0; border-radius: .5rem; color: #fff; background: #b3261e; }
+#veredicto.si { background: #1b7a3d; }
+#solucion strong { font-size: 2rem; line-height: 1.15; }
 #camara { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .5rem; background: #000; }
 /* El vídeo de YouTube solo se ve al preparar el sonido y con el móvil boca abajo. */
 #marco { width: 100%; aspect-ratio: 16 / 9; min-height: 200px; margin-top: 1rem; }
