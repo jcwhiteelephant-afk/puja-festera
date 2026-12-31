@@ -327,23 +327,21 @@
   $('volver').onclick = () => verCarta('Elige los segundos de la puja.');
   $('parar').onclick = () => { if (paso === 'arrancando' && avisado) noArranca(); else terminar('Cancelado.'); };
 
-  let avance = null, idas = 0;
+  let idas = 0;
   function arrancar() {
     mostrar('arrancando', 'Suena la música…', 'cancelar');
     ordenado = performance.now();
     avisado = false;
     raroDesde = 0;
     idas = 0;
-    avance = crearAvance();
     player.loadVideoById({ videoId: ronda.cancion.youtube, startSeconds: ronda.cancion.inicio });
     clearInterval(vigia);
     vigia = setInterval(vigilar, 50);
   }
   function vigilar() {
     const van = (player.getCurrentTime() || 0) - ronda.cancion.inicio;
-    // A veces YouTube suena y sigue diciendo que no ha empezado: si la posición avanza, suena. Sin esto no se cortaría.
-    const avanza = avance.medir(van, performance.now()), estado = player.getPlayerState(), { PLAYING, PAUSED, ENDED, CUED } = YT.PlayerState;
-    const suya = (estado === PLAYING || (avanza && ![PAUSED, ENDED, CUED].includes(estado))) && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
+    // Solo vale PLAYING. Durante un anuncio YouTube dice UNSTARTED y da la posición del anuncio, que también avanza.
+    const suya = player.getPlayerState() === YT.PlayerState.PLAYING && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
     if (paso === 'arrancando') {
       if (suya && van > 0.02 && van < 3) { paso = 'sonando'; ronda.oida = true; } // antes puede dar la posición de otra canción o salir un anuncio
       else if (!avisado && performance.now() - ordenado > SIN_ARRANCAR_MS) {
