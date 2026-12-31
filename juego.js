@@ -38,7 +38,7 @@
     else if (suceso === 'arriba' && paso === 'arrancando') noArranca();
   }
   addEventListener('deviceorientation', (e) => alGirar(giro.medir(e.beta, e.gamma, performance.now())));
-  setInterval(() => { alGirar(giro.latido(performance.now())); mirarCarga(); }, 100);
+  setInterval(() => { alGirar(giro.latido(performance.now())); mirarCarga(); vigilarSuelta(); }, 100);
 
   async function dejarPantallaEncendida() {
     if (!navigator.wakeLock || luz) return;
@@ -342,8 +342,8 @@
   function vigilar() {
     const van = (player.getCurrentTime() || 0) - ronda.cancion.inicio;
     // A veces YouTube suena y sigue diciendo que no ha empezado: si la posición avanza, suena. Sin esto no se cortaría.
-    const avanza = avance.medir(van, performance.now()), estado = player.getPlayerState();
-    const suya = (estado === YT.PlayerState.PLAYING || (estado === YT.PlayerState.UNSTARTED && avanza)) && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
+    const avanza = avance.medir(van, performance.now()), estado = player.getPlayerState(), { PLAYING, PAUSED, ENDED, CUED } = YT.PlayerState;
+    const suya = (estado === PLAYING || (avanza && ![PAUSED, ENDED, CUED].includes(estado))) && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
     if (paso === 'arrancando') {
       if (suya && van > 0.02 && van < 3) { paso = 'sonando'; ronda.oida = true; } // antes puede dar la posición de otra canción o salir un anuncio
       else if (!avisado && performance.now() - ordenado > SIN_ARRANCAR_MS) {
@@ -361,6 +361,12 @@
       } else raroDesde = 0;
     }
     if (paso === 'sonando' && van >= ronda.segundos) { terminar('¡Tiempo!'); pitar(1); }
+  }
+  // YouTube puede perder la orden de parar si aún está cargando, y sonar luego sin avisar: si avanza cuando no toca, se para otra vez.
+  let suelta = crearAvance();
+  function vigilarSuelta() {
+    if (!listo || ['arrancando', 'sonando', 'prepararSonido'].includes(paso)) { suelta = crearAvance(); return; }
+    if (suelta.medir(player.getCurrentTime() || 0, performance.now())) player.pauseVideo();
   }
   function parar() {
     clearInterval(vigia);

@@ -101,15 +101,15 @@
     };
   }
 
-  // Dice si la posición de una canción sube seguida, como cuando suena. Un salto o una vuelta atrás empieza la cuenta otra vez.
+  // Dice si la posición de una canción sube seguida, como cuando suena, aunque llegue a saltos. Una vuelta atrás o un salto
+  // demasiado grande empieza la cuenta otra vez, y si se queda quieta deja de contar.
   function crearAvance() {
-    let desde = null, antes = null;
+    let desde = null, cambio = null;
     return {
       medir(posicion, ahora) {
-        const seguida = antes && posicion >= antes.posicion && posicion - antes.posicion <= (ahora - antes.ahora) / 1000 + 0.5;
-        if (!seguida) desde = { posicion, ahora };
-        antes = { posicion, ahora };
-        return posicion - desde.posicion >= 0.25 && ahora - desde.ahora >= 250;
+        if (!cambio || posicion < cambio.posicion || posicion - cambio.posicion > (ahora - cambio.ahora) / 1000 + 0.5) desde = cambio = { posicion, ahora };
+        else if (posicion > cambio.posicion) cambio = { posicion, ahora };
+        return posicion - desde.posicion >= 0.25 && ahora - desde.ahora >= 250 && ahora - cambio.ahora < 1200;
       },
     };
   }
