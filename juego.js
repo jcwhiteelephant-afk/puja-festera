@@ -358,9 +358,9 @@
         else if (idas === IDAS && lleva > RARO_MS) { pitar(2); noArranca(); }
       } else raroDesde = 0;
     }
-    if (paso === 'sonando' && van >= ronda.segundos) { terminar('¡Tiempo!'); pitar(1); }
+    if (paso === 'sonando' && player.getPlayerState() !== YT.PlayerState.UNSTARTED && van >= ronda.segundos) { terminar('¡Tiempo!'); pitar(1); }
   }
-  // YouTube puede perder la orden de parar si aún está cargando, y sonar luego sin avisar: si avanza cuando no toca, se para otra vez.
+  // YouTube puede perder la orden de parar si aún está cargando, y sonar luego o sacar un anuncio: si avanza cuando no toca, se para otra vez.
   let suelta = crearAvance();
   function vigilarSuelta() {
     if (!listo || ['arrancando', 'sonando', 'prepararSonido'].includes(paso)) { suelta = crearAvance(); return; }
