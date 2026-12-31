@@ -5,7 +5,7 @@
 
   const { SEGUNDOS, leerCodigo, leerNumero, elegirOpciones, crearGiro, crearAvance, buscarTitulos, esAcierto } = Logica;
   const NEUTRO = 'M7lc1UVf-VE'; // vídeo de muestra de YouTube, no es una canción del juego
-  const SIN_ARRANCAR_MS = 5000, SIN_YOUTUBE_MS = 15000, RARO_MS = 1500, RECOLOCAR_MS = 300, CUENTA_S = 5, LADO_FOTO = 480, DOBLE_TOQUE_MS = 400;
+  const SIN_ARRANCAR_MS = 5000, SIN_YOUTUBE_MS = 15000, RARO_MS = 1500, RECOLOCAR_MS = 300, IDAS = 3, CUENTA_S = 5, LADO_FOTO = 480, DOBLE_TOQUE_MS = 400;
   const $ = (id) => document.getElementById(id);
   const SECCIONES = ['inicio', 'buscar', 'carta', 'responder', 'confirmar', 'resultado', 'fallo', 'recargar', 'cancelar'];
 
@@ -327,13 +327,13 @@
   $('volver').onclick = () => verCarta('Elige los segundos de la puja.');
   $('parar').onclick = () => { if (paso === 'arrancando' && avisado) noArranca(); else terminar('Cancelado.'); };
 
-  let avance = null, recolocada = false;
+  let avance = null, idas = 0;
   function arrancar() {
     mostrar('arrancando', 'Suena la música…', 'cancelar');
     ordenado = performance.now();
     avisado = false;
     raroDesde = 0;
-    recolocada = false;
+    idas = 0;
     avance = crearAvance();
     player.loadVideoById({ videoId: ronda.cancion.youtube, startSeconds: ronda.cancion.inicio });
     clearInterval(vigia);
@@ -351,13 +351,13 @@
         pitar(2);
         $('aviso').textContent = `Aún no suena. Si es un anuncio, espera; si no, ${giro.hay ? 'dale la vuelta' : 'cancela'}.`;
       }
-      // Suena por donde no toca, porque YouTube no ha hecho caso del comienzo: se lleva a su sitio. Si ni así, mejor pararla que dejarla sin corte.
+      // Suena por donde no toca, porque YouTube no ha hecho caso del comienzo: se lleva a su sitio, y se insiste porque también puede perder esa orden. Si ni así, mejor pararla que dejarla sin corte.
       // Al empezar puede dar un instante la posición anterior.
       if (paso === 'arrancando' && suya && (van >= 3 || van < -1) && van + ronda.cancion.inicio > 0.02) {
         raroDesde = raroDesde || performance.now();
         const lleva = performance.now() - raroDesde;
-        if (!recolocada && lleva > RECOLOCAR_MS) { recolocada = true; raroDesde = performance.now(); player.seekTo(ronda.cancion.inicio, true); }
-        else if (lleva > RARO_MS) { pitar(2); noArranca(); }
+        if (idas < IDAS && lleva > (idas ? RARO_MS : RECOLOCAR_MS)) { idas++; raroDesde = performance.now(); player.seekTo(ronda.cancion.inicio, true); }
+        else if (idas === IDAS && lleva > RARO_MS) { pitar(2); noArranca(); }
       } else raroDesde = 0;
     }
     if (paso === 'sonando' && van >= ronda.segundos) { terminar('¡Tiempo!'); pitar(1); }
