@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { SEGUNDOS, leerCodigo, leerNumero, elegirOpciones, crearGiro, buscarTitulos, esAcierto } = Logica;
+  const { SEGUNDOS, leerCodigo, leerNumero, elegirOpciones, crearGiro, crearAvance, buscarTitulos, esAcierto } = Logica;
   const NEUTRO = 'M7lc1UVf-VE'; // vídeo de muestra de YouTube, no es una canción del juego
   const SIN_ARRANCAR_MS = 5000, SIN_YOUTUBE_MS = 15000, RARO_MS = 1500, CUENTA_S = 5, LADO_FOTO = 480, DOBLE_TOQUE_MS = 400;
   const $ = (id) => document.getElementById(id);
@@ -327,18 +327,22 @@
   $('volver').onclick = () => verCarta('Elige los segundos de la puja.');
   $('parar').onclick = () => { if (paso === 'arrancando' && avisado) noArranca(); else terminar('Cancelado.'); };
 
+  let avance = null;
   function arrancar() {
     mostrar('arrancando', 'Suena la música…', 'cancelar');
     ordenado = performance.now();
     avisado = false;
     raroDesde = 0;
+    avance = crearAvance();
     player.loadVideoById({ videoId: ronda.cancion.youtube, startSeconds: ronda.cancion.inicio });
     clearInterval(vigia);
     vigia = setInterval(vigilar, 50);
   }
   function vigilar() {
     const van = (player.getCurrentTime() || 0) - ronda.cancion.inicio;
-    const suya = player.getPlayerState() === YT.PlayerState.PLAYING && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
+    // A veces YouTube suena y sigue diciendo que no ha empezado: si la posición avanza, suena. Sin esto no se cortaría.
+    const avanza = avance.medir(van, performance.now()), estado = player.getPlayerState();
+    const suya = (estado === YT.PlayerState.PLAYING || (estado === YT.PlayerState.UNSTARTED && avanza)) && (player.getVideoUrl() || '').includes(ronda.cancion.youtube);
     if (paso === 'arrancando') {
       if (suya && van > 0.02 && van < 3) { paso = 'sonando'; ronda.oida = true; } // antes puede dar la posición de otra canción o salir un anuncio
       else if (!avisado && performance.now() - ordenado > SIN_ARRANCAR_MS) {

@@ -101,7 +101,20 @@
     };
   }
 
-  const api = { SEGUNDOS, codigo, leerCodigo, leerNumero, elegirOpciones, crearGiro, buscarTitulos, esAcierto };
+  // Dice si la posición de una canción sube seguida, como cuando suena. Un salto o una vuelta atrás empieza la cuenta otra vez.
+  function crearAvance() {
+    let desde = null, antes = null;
+    return {
+      medir(posicion, ahora) {
+        const seguida = antes && posicion >= antes.posicion && posicion - antes.posicion <= (ahora - antes.ahora) / 1000 + 0.5;
+        if (!seguida) desde = { posicion, ahora };
+        antes = { posicion, ahora };
+        return posicion - desde.posicion >= 0.25 && ahora - desde.ahora >= 250;
+      },
+    };
+  }
+
+  const api = { SEGUNDOS, codigo, leerCodigo, leerNumero, elegirOpciones, crearGiro, crearAvance, buscarTitulos, esAcierto };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Logica = api;
 })(globalThis);
